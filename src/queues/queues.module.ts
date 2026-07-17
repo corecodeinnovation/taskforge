@@ -6,6 +6,7 @@ import {
   HEAVY_QUEUE,
   HEAVY_QUEUE_TOKEN,
 } from "./queues.constants";
+import { QUEUE_CONFIGS } from "./queues.config";
 import { createRedisConnection } from "./redis.connection";
 import { retryConfigFromEnv } from "./retry.config";
 
@@ -20,6 +21,8 @@ import { retryConfigFromEnv } from "./retry.config";
             attempts: retryConfigFromEnv().attempts,
             // "custom" delega el cálculo del delay en el backoffStrategy del worker.
             backoff: { type: "custom" },
+            // Prioridad por cola: default para los jobs que no traen la suya.
+            priority: QUEUE_CONFIGS[HEAVY_QUEUE].defaultPriority,
           },
         }),
     },

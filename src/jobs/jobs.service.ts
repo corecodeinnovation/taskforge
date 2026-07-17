@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Queue } from "bullmq";
+import { JobsOptions, Queue } from "bullmq";
 import { DLQ_QUEUE_TOKEN, HEAVY_QUEUE, HEAVY_QUEUE_TOKEN } from "../queues/queues.constants";
 import { EnqueueJobDto } from "./dto/enqueue-job.dto";
 
@@ -13,6 +13,7 @@ export interface JobStatus {
   jobId: string;
   name: string;
   state: string;
+  priority: number | null;
   result: unknown;
 }
 
@@ -35,9 +36,12 @@ export class JobsService {
   ) {}
 
   async enqueue(dto: EnqueueJobDto): Promise<EnqueuedJob> {
-    const job = await this.heavyQueue.add(dto.name, dto.payload ?? {}, {
-      jobId: dto.idempotencyKey,
-    });
+    // La clave priority solo se incluye si viene en el request: un
+    // `priority: undefined` explícito pisaría el default de la cola
+    // (defaultJobOptions) y el job iría a la wait list sin prioridad.
+    const opts: JobsOptions = { jobId: dto.idempotencyKey };
+    if (dto.priority !== undefined) opts.priority = dto.priority;
+    const job = await this.heavyQueue.add(dto.name, dto.payload ?? {}, opts);
     return { jobId: String(job.id), queue: HEAVY_QUEUE, state: "queued" };
   }
 
@@ -47,7 +51,7 @@ export class JobsService {
       // Ya no está en heavy: puede haber quedado solo su copia en la DLQ.
       const dlqJob = await this.dlqQueue.getJob(jobId);
       if (!dlqJob) return null;
-      return { jobId, name: dlqJob.name, state: "dlq", result: null };
+      return { jobId, name: dlqJob.name, state: "dlq", priority: null, result: null };
     }
 
     let state = STATE_MAP[await job.getState()] ?? "unknown";
@@ -58,6 +62,7 @@ export class JobsService {
       jobId: String(job.id),
       name: job.name,
       state,
+      priority: job.opts.priority ?? null,
       result: job.returnvalue ?? null,
     };
   }
