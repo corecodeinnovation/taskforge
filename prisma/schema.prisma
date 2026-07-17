@@ -1,0 +1,31 @@
+generator client {
+  provider      = "prisma-client-js"
+  // native = dev local; linux-musl-openssl-3.0.x = runtime en node:alpine.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Histórico consultable de jobs. Redis (BullMQ) es la fuente de verdad del
+// estado vivo; esta tabla sobrevive a la limpieza/caída del broker.
+model JobRecord {
+  id           String    @id // jobId de BullMQ (clave idempotente si el cliente la dio)
+  queue        String
+  name         String
+  state        String // queued | active | completed | failed | delayed | dlq
+  priority     Int?
+  payload      Json
+  result       Json?
+  failedReason String?
+  attemptsMade Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  finishedAt   DateTime?
+
+  @@index([state])
+  @@index([name])
+  @@index([updatedAt])
+}

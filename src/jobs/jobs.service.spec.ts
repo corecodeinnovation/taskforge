@@ -1,22 +1,45 @@
 import { Queue } from "bullmq";
+import { PrismaService } from "../persistence/prisma.service";
 import { HEAVY_QUEUE } from "../queues/queues.constants";
 import { JobsService } from "./jobs.service";
 
 type QueueMock = jest.Mocked<Pick<Queue, "add" | "getJob">>;
 
+interface PrismaMock {
+  jobRecord: {
+    upsert: jest.Mock;
+    findUnique: jest.Mock;
+    findMany: jest.Mock;
+    count: jest.Mock;
+  };
+}
+
 describe("JobsService", () => {
   let heavyQueue: QueueMock;
   let dlqQueue: QueueMock;
+  let prisma: PrismaMock;
   let service: JobsService;
 
   beforeEach(() => {
     heavyQueue = { add: jest.fn(), getJob: jest.fn() };
     dlqQueue = { add: jest.fn(), getJob: jest.fn().mockResolvedValue(undefined) };
-    service = new JobsService(heavyQueue as unknown as Queue, dlqQueue as unknown as Queue);
+    prisma = {
+      jobRecord: {
+        upsert: jest.fn().mockResolvedValue({}),
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    };
+    service = new JobsService(
+      heavyQueue as unknown as Queue,
+      dlqQueue as unknown as Queue,
+      prisma as unknown as PrismaService,
+    );
   });
 
   it("encola y responde con el jobId de inmediato", async () => {
-    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+    heavyQueue.add.mockResolvedValue({ id: "42", opts: {} } as never);
 
     const result = await service.enqueue({ name: "demo", payload: { steps: 3 } });
 
@@ -27,7 +50,7 @@ describe("JobsService", () => {
   });
 
   it("pasa la prioridad por job a BullMQ (1 = más urgente)", async () => {
-    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+    heavyQueue.add.mockResolvedValue({ id: "42", opts: {} } as never);
 
     await service.enqueue({ name: "demo", priority: 1 });
 
@@ -35,7 +58,7 @@ describe("JobsService", () => {
   });
 
   it("encola delayed jobs con delayMs y lo refleja en el estado", async () => {
-    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+    heavyQueue.add.mockResolvedValue({ id: "42", opts: {} } as never);
 
     const result = await service.enqueue({ name: "demo", delayMs: 5000 });
 
@@ -44,7 +67,7 @@ describe("JobsService", () => {
   });
 
   it("no incluye la clave priority cuando el request no la trae", async () => {
-    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+    heavyQueue.add.mockResolvedValue({ id: "42", opts: {} } as never);
 
     await service.enqueue({ name: "demo" });
 
@@ -53,7 +76,7 @@ describe("JobsService", () => {
   });
 
   it("usa la clave idempotente como jobId (mismo id ⇒ no duplica)", async () => {
-    heavyQueue.add.mockResolvedValue({ id: "pedido-99" } as never);
+    heavyQueue.add.mockResolvedValue({ id: "pedido-99", opts: {} } as never);
 
     const result = await service.enqueue({ name: "demo", idempotencyKey: "pedido-99" });
 
@@ -61,10 +84,81 @@ describe("JobsService", () => {
     expect(result.jobId).toBe("pedido-99");
   });
 
-  it("devuelve null si el job no existe en ninguna cola", async () => {
+  it("registra el histórico en Postgres al encolar", async () => {
+    heavyQueue.add.mockResolvedValue({ id: "42", opts: { priority: 5 } } as never);
+
+    await service.enqueue({ name: "demo", payload: { steps: 1 } });
+
+    expect(prisma.jobRecord.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "42" } }),
+    );
+  });
+
+  it("el encolado sobrevive si Postgres está caído (best-effort)", async () => {
+    heavyQueue.add.mockResolvedValue({ id: "42", opts: {} } as never);
+    prisma.jobRecord.upsert.mockRejectedValue(new Error("pg caído"));
+
+    const result = await service.enqueue({ name: "demo" });
+
+    expect(result.jobId).toBe("42");
+  });
+
+  it("devuelve null si el job no existe en ninguna cola ni en el histórico", async () => {
     heavyQueue.getJob.mockResolvedValue(undefined as never);
 
     expect(await service.getJob("nope")).toBeNull();
+  });
+
+  it("cae al histórico de Postgres cuando el job ya no está en Redis", async () => {
+    heavyQueue.getJob.mockResolvedValue(undefined as never);
+    prisma.jobRecord.findUnique.mockResolvedValue({
+      id: "42",
+      name: "demo",
+      state: "completed",
+      priority: 5,
+      result: { processed: true },
+    });
+
+    const status = await service.getJob("42");
+
+    expect(status).toEqual({
+      jobId: "42",
+      name: "demo",
+      state: "completed",
+      priority: 5,
+      result: { processed: true },
+    });
+  });
+
+  it("lista el histórico con filtros y paginación", async () => {
+    prisma.jobRecord.count.mockResolvedValue(1);
+    prisma.jobRecord.findMany.mockResolvedValue([
+      {
+        id: "42",
+        queue: "heavy",
+        name: "demo",
+        state: "completed",
+        priority: 5,
+        attemptsMade: 1,
+        failedReason: null,
+        createdAt: new Date("2026-07-17T00:00:00Z"),
+        updatedAt: new Date("2026-07-17T00:00:01Z"),
+        finishedAt: new Date("2026-07-17T00:00:01Z"),
+      },
+    ]);
+
+    const page = await service.listJobs({ state: "completed", limit: 10, offset: 0 });
+
+    expect(prisma.jobRecord.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { state: "completed" },
+        orderBy: { updatedAt: "desc" },
+        take: 10,
+        skip: 0,
+      }),
+    );
+    expect(page.total).toBe(1);
+    expect(page.items[0]).toMatchObject({ jobId: "42", state: "completed", attemptsMade: 1 });
   });
 
   it("mapea el estado interno de BullMQ al ciclo público", async () => {

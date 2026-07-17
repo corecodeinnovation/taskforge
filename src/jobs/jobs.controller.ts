@@ -6,9 +6,11 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
 } from "@nestjs/common";
 import { EnqueueJobDto } from "./dto/enqueue-job.dto";
-import { EnqueuedJob, JobStatus, JobsService } from "./jobs.service";
+import { ListJobsQueryDto } from "./dto/list-jobs.query.dto";
+import { EnqueuedJob, JobRecordPage, JobStatus, JobsService } from "./jobs.service";
 
 @Controller("jobs")
 export class JobsController {
@@ -19,6 +21,12 @@ export class JobsController {
   @HttpCode(202)
   enqueue(@Body() dto: EnqueueJobDto): Promise<EnqueuedJob> {
     return this.jobs.enqueue(dto);
+  }
+
+  // Histórico persistido en Postgres (sobrevive a la limpieza de Redis).
+  @Get()
+  list(@Query() query: ListJobsQueryDto): Promise<JobRecordPage> {
+    return this.jobs.listJobs(query);
   }
 
   @Get(":id")
