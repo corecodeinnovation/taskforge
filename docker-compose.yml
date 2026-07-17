@@ -1,15 +1,20 @@
 services:
   api:
     build: .
-    command: node dist/main.js
+    # migrate deploy es idempotente y con advisory lock: seguro en paralelo.
+    command: sh -c "npx prisma migrate deploy && node dist/main.js"
     env_file: .env
     ports: ["3005:3000"]
-    depends_on: [redis, db]
+    depends_on:
+      redis: { condition: service_started }
+      db: { condition: service_healthy }
   worker:
     build: .
-    command: node dist/worker.js
+    command: sh -c "npx prisma migrate deploy && node dist/worker.js"
     env_file: .env
-    depends_on: [redis, db]
+    depends_on:
+      redis: { condition: service_started }
+      db: { condition: service_healthy }
     deploy: { replicas: 2 }   # docker compose up --scale worker=3
   redis:
     image: redis:7-alpine
@@ -19,4 +24,9 @@ services:
     environment: { POSTGRES_USER: tf, POSTGRES_PASSWORD: tf, POSTGRES_DB: taskforge }
     ports: ["5436:5432"]      # solo para desarrollo desde el host
     volumes: ["tfdb:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tf -d taskforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 volumes: { tfdb: {} }

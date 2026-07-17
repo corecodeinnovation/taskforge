@@ -77,6 +77,24 @@ curl http://localhost:3005/schedules              # listar (incluye próximo tic
 curl -X DELETE http://localhost:3005/schedules/reporte-diario
 ```
 
+## Estados e histórico
+Redis manda en el estado vivo; **Postgres guarda el histórico consultable**,
+que sobrevive a la limpieza de BullMQ y a caídas del broker. La API escribe el
+registro al encolar y cada worker persiste las transiciones de los jobs que
+procesa (`active`, `completed`, fallo con reintento pendiente → `delayed`,
+fallo final → `failed`, `dlq`).
+
+```bash
+# histórico con filtros y paginación (state, name, limit, offset)
+curl 'http://localhost:3005/jobs?state=dlq&limit=10'
+# → {"total":1,"limit":10,"offset":0,"items":[{"jobId":"doomed-1","state":"dlq",
+#     "attemptsMade":3,"failedReason":"...","finishedAt":"..."}]}
+```
+
+`GET /jobs/:id` responde desde Redis mientras el job vive ahí y cae al
+histórico de Postgres cuando ya no está. Las migraciones (`prisma migrate
+deploy`) corren solas al levantar el compose.
+
 ## Reintentos y Dead Letter Queue
 Cada job se reintenta hasta `JOB_ATTEMPTS` veces con **backoff exponencial +
 full jitter** (`random(0, min(base·2ⁿ⁻¹, max))`), configurable por env:
@@ -117,5 +135,6 @@ src/
 - [x] Reintentos con backoff + jitter
 - [x] Dead Letter Queue + alerta
 - [x] Cron y delayed jobs
-- [ ] Estados consultables + Bull Board
+- [x] Estados consultables (histórico en Postgres)
+- [ ] Bull Board
 - [ ] Progress reporting
