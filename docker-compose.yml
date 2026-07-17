@@ -3,7 +3,7 @@ services:
     build: .
     command: node dist/main.js
     env_file: .env
-    ports: ["3000:3000"]
+    ports: ["3005:3000"]
     depends_on: [redis, db]
   worker:
     build: .
@@ -13,8 +13,10 @@ services:
     deploy: { replicas: 2 }   # docker compose up --scale worker=3
   redis:
     image: redis:7-alpine
+    ports: ["6383:6379"]      # solo para desarrollo desde el host
   db:
     image: postgres:16-alpine
     environment: { POSTGRES_USER: tf, POSTGRES_PASSWORD: tf, POSTGRES_DB: taskforge }
+    ports: ["5436:5432"]      # solo para desarrollo desde el host
     volumes: ["tfdb:/var/lib/postgresql/data"]
 volumes: { tfdb: {} }

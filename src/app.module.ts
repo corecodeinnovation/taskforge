@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
-// Previsto: QueueModule (define colas + prioridades), JobsController (encola),
-// StatusModule (estados), BullBoardModule (UI).
-@Module({ imports: [], controllers: [], providers: [] })
+import { JobsModule } from "./jobs/jobs.module";
+import { QueuesModule } from "./queues/queues.module";
+// Previsto: StatusModule (estados en Postgres), BullBoardModule (UI).
+@Module({ imports: [QueuesModule, JobsModule] })
 export class AppModule {}
