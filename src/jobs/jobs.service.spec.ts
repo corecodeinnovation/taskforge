@@ -34,6 +34,15 @@ describe("JobsService", () => {
     expect(heavyQueue.add).toHaveBeenCalledWith("demo", {}, { jobId: undefined, priority: 1 });
   });
 
+  it("encola delayed jobs con delayMs y lo refleja en el estado", async () => {
+    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+
+    const result = await service.enqueue({ name: "demo", delayMs: 5000 });
+
+    expect(heavyQueue.add).toHaveBeenCalledWith("demo", {}, { jobId: undefined, delay: 5000 });
+    expect(result.state).toBe("delayed");
+  });
+
   it("no incluye la clave priority cuando el request no la trae", async () => {
     heavyQueue.add.mockResolvedValue({ id: "42" } as never);
 

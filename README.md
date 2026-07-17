@@ -54,6 +54,29 @@ curl -X POST http://localhost:3005/jobs \
 Con los workers saturados, los jobs `priority: 1` adelantan a los default (5)
 y a los de baja prioridad (10) aunque hayan llegado después.
 
+## Programados: delayed y cron
+**Delayed**: `delayMs` en el body pospone el job (estado `delayed` hasta vencer).
+
+```bash
+curl -X POST http://localhost:3005/jobs \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "recordatorio", "delayMs": 60000, "payload": {"steps": 1}}'
+```
+
+**Cron**: schedules recurrentes (Job Schedulers de BullMQ) con `pattern` cron
+(5 o 6 campos, con segundos) o `everyMs` como intervalo fijo — excluyentes.
+El `PUT` es idempotente: el mismo id actualiza el schedule, no lo duplica.
+
+```bash
+# cada día a las 03:00
+curl -X PUT http://localhost:3005/schedules/reporte-diario \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "reporte", "pattern": "0 3 * * *", "payload": {"steps": 2}}'
+
+curl http://localhost:3005/schedules              # listar (incluye próximo tick)
+curl -X DELETE http://localhost:3005/schedules/reporte-diario
+```
+
 ## Reintentos y Dead Letter Queue
 Cada job se reintenta hasta `JOB_ATTEMPTS` veces con **backoff exponencial +
 full jitter** (`random(0, min(base·2ⁿ⁻¹, max))`), configurable por env:
@@ -93,6 +116,6 @@ src/
 - [x] Prioridades por cola/job
 - [x] Reintentos con backoff + jitter
 - [x] Dead Letter Queue + alerta
-- [ ] Cron y delayed jobs
+- [x] Cron y delayed jobs
 - [ ] Estados consultables + Bull Board
 - [ ] Progress reporting

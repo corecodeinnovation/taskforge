@@ -6,7 +6,7 @@ import { EnqueueJobDto } from "./dto/enqueue-job.dto";
 export interface EnqueuedJob {
   jobId: string;
   queue: string;
-  state: "queued";
+  state: "queued" | "delayed";
 }
 
 export interface JobStatus {
@@ -36,13 +36,18 @@ export class JobsService {
   ) {}
 
   async enqueue(dto: EnqueueJobDto): Promise<EnqueuedJob> {
-    // La clave priority solo se incluye si viene en el request: un
-    // `priority: undefined` explícito pisaría el default de la cola
-    // (defaultJobOptions) y el job iría a la wait list sin prioridad.
+    // Las claves opcionales solo se incluyen si vienen en el request: un
+    // `undefined` explícito pisaría los defaults de la cola en el merge
+    // de defaultJobOptions (el job iría a la wait list sin prioridad).
     const opts: JobsOptions = { jobId: dto.idempotencyKey };
     if (dto.priority !== undefined) opts.priority = dto.priority;
+    if (dto.delayMs !== undefined) opts.delay = dto.delayMs;
     const job = await this.heavyQueue.add(dto.name, dto.payload ?? {}, opts);
-    return { jobId: String(job.id), queue: HEAVY_QUEUE, state: "queued" };
+    return {
+      jobId: String(job.id),
+      queue: HEAVY_QUEUE,
+      state: dto.delayMs !== undefined ? "delayed" : "queued",
+    };
   }
 
   async getJob(jobId: string): Promise<JobStatus | null> {

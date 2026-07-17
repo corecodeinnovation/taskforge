@@ -17,6 +17,12 @@ export class EnqueueJobDto {
   @Max(MAX_PRIORITY)
   priority?: number;
 
+  // Delayed job: el worker no lo toma hasta que venza el delay.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  delayMs?: number;
+
   // Misma clave ⇒ mismo jobId en BullMQ ⇒ el job no se encola dos veces.
   @IsOptional()
   @IsString()
