@@ -40,6 +40,30 @@ curl http://localhost:3005/jobs/demo-1
 `idempotencyKey` es opcional: la misma clave produce el mismo job, por lo que
 reenviar la petición no duplica el trabajo.
 
+## Reintentos y Dead Letter Queue
+Cada job se reintenta hasta `JOB_ATTEMPTS` veces con **backoff exponencial +
+full jitter** (`random(0, min(base·2ⁿ⁻¹, max))`), configurable por env:
+
+```bash
+JOB_ATTEMPTS=3        # intentos totales
+BACKOFF_BASE_MS=1000  # base de la ventana exponencial
+BACKOFF_MAX_MS=30000  # techo de la ventana
+```
+
+Al agotarse los intentos, el worker copia el job a la cola `dlq` con el
+contexto del fallo (payload, motivo, intentos) y dispara una alerta webhook a
+`ops-notify-bot` (`OPS_NOTIFY_WEBHOOK_URL`, best-effort). El estado se refleja
+en la API:
+
+```bash
+curl -X POST http://localhost:3005/jobs \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "doomed", "payload": {"fail": true}}'
+
+curl http://localhost:3005/jobs/<jobId>
+# → {"jobId":"...","name":"doomed","state":"dlq","result":null}
+```
+
 ## Arquitectura
 ```
 src/
@@ -53,8 +77,8 @@ src/
 - [x] API de encolado (responde job id)
 - [x] Workers escalables
 - [ ] Prioridades por cola/job
-- [ ] Reintentos con backoff + jitter
-- [ ] Dead Letter Queue + alerta
+- [x] Reintentos con backoff + jitter
+- [x] Dead Letter Queue + alerta
 - [ ] Cron y delayed jobs
 - [ ] Estados consultables + Bull Board
 - [ ] Progress reporting
