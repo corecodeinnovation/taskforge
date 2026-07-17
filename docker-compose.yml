@@ -1,22 +1,41 @@
 services:
   api:
     build: .
-    command: node dist/main.js
+    # migrate deploy es idempotente y con advisory lock: seguro en paralelo.
+    command: sh -c "npx prisma migrate deploy && node dist/main.js"
     env_file: .env
     ports: ["3005:3000"]
-    depends_on: [redis, db]
+    depends_on:
+      redis: { condition: service_started }
+      db: { condition: service_healthy }
   worker:
     build: .
-    command: node dist/worker.js
+    command: sh -c "npx prisma migrate deploy && node dist/worker.js"
     env_file: .env
-    depends_on: [redis, db]
+    depends_on:
+      redis: { condition: service_started }
+      db: { condition: service_healthy }
     deploy: { replicas: 2 }   # docker compose up --scale worker=3
+    # margen para que SIGTERM termine el job en curso antes del SIGKILL
+    stop_grace_period: 30s
+  board:
+    build: .
+    command: node dist/board.js
+    env_file: .env
+    ports: ["3006:3000"]      # UI de colas — interno / tras VPN
+    depends_on:
+      redis: { condition: service_started }
   redis:
     image: redis:7-alpine
-    ports: ["6383:6379"]      # solo para desarrollo desde el host
+    ports: ["6381:6379"]      # 6381 en el host (dev); dentro de compose se usa redis:6379
   db:
     image: postgres:16-alpine
     environment: { POSTGRES_USER: tf, POSTGRES_PASSWORD: tf, POSTGRES_DB: taskforge }
     ports: ["5436:5432"]      # solo para desarrollo desde el host
     volumes: ["tfdb:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tf -d taskforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 volumes: { tfdb: {} }
