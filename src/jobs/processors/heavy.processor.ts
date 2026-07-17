@@ -28,6 +28,8 @@ export async function processHeavyJob(job: Job): Promise<HeavyJobResult> {
   const start = Date.now();
   for (let i = 0; i < steps; i++) {
     await sleep(STEP_DURATION_MS);
+    // Progress reporting: consultable por API/Bull Board mientras corre.
+    await job.updateProgress(Math.round(((i + 1) / steps) * 100));
   }
   return { processed: true, steps, durationMs: Date.now() - start };
 }

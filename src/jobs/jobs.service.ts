@@ -17,6 +17,7 @@ export interface JobStatus {
   name: string;
   state: string;
   priority: number | null;
+  progress: number | null;
   result: unknown;
 }
 
@@ -93,7 +94,9 @@ export class JobsService {
       // Ya no está en Redis (limpieza/caída): puede quedar su copia en la
       // DLQ o el histórico persistido en Postgres.
       const dlqJob = await this.dlqQueue.getJob(jobId);
-      if (dlqJob) return { jobId, name: dlqJob.name, state: "dlq", priority: null, result: null };
+      if (dlqJob) {
+        return { jobId, name: dlqJob.name, state: "dlq", priority: null, progress: null, result: null };
+      }
       return this.getJobFromHistory(jobId);
     }
 
@@ -106,6 +109,7 @@ export class JobsService {
       name: job.name,
       state,
       priority: job.opts.priority ?? null,
+      progress: typeof job.progress === "number" ? job.progress : null,
       result: job.returnvalue ?? null,
     };
   }
@@ -151,6 +155,8 @@ export class JobsService {
       name: record.name,
       state: record.state,
       priority: record.priority,
+      // El progreso es un dato vivo de Redis; el histórico no lo conserva.
+      progress: record.state === "completed" ? 100 : null,
       result: record.result ?? null,
     };
   }

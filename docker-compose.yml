@@ -16,6 +16,8 @@ services:
       redis: { condition: service_started }
       db: { condition: service_healthy }
     deploy: { replicas: 2 }   # docker compose up --scale worker=3
+    # margen para que SIGTERM termine el job en curso antes del SIGKILL
+    stop_grace_period: 30s
   board:
     build: .
     command: node dist/board.js

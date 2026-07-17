@@ -95,6 +95,19 @@ curl 'http://localhost:3005/jobs?state=dlq&limit=10'
 histórico de Postgres cuando ya no está. Las migraciones (`prisma migrate
 deploy`) corren solas al levantar el compose.
 
+## Progress y graceful shutdown
+Los jobs largos reportan progreso por paso (0–100), visible en vivo:
+
+```bash
+curl http://localhost:3005/jobs/<jobId>
+# → {"jobId":"...","state":"active","progress":60,...}
+```
+
+Ante `SIGTERM` (redeploy, `docker compose stop`), el worker deja de tomar
+jobs, **termina el que tiene en curso**, cierra colas y Postgres, y recién
+ahí muere — ningún job se pierde. El `stop_grace_period` del compose (30s)
+da el margen para eso antes del `SIGKILL`.
+
 ## Bull Board
 UI de colas en `http://localhost:3006` (servicio propio del compose, pensado
 para uso interno / tras VPN — sin auth). Muestra `heavy` y `dlq` en vivo:
@@ -142,4 +155,4 @@ src/
 - [x] Cron y delayed jobs
 - [x] Estados consultables (histórico en Postgres)
 - [x] Bull Board
-- [ ] Progress reporting
+- [x] Progress reporting + graceful shutdown
