@@ -13,7 +13,7 @@ services:
     deploy: { replicas: 2 }   # docker compose up --scale worker=3
   redis:
     image: redis:7-alpine
-    ports: ["6383:6379"]      # solo para desarrollo desde el host
+    ports: ["6381:6379"]      # 6381 en el host (dev); dentro de compose se usa redis:6379
   db:
     image: postgres:16-alpine
     environment: { POSTGRES_USER: tf, POSTGRES_PASSWORD: tf, POSTGRES_DB: taskforge }
