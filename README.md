@@ -95,6 +95,11 @@ curl 'http://localhost:3005/jobs?state=dlq&limit=10'
 histórico de Postgres cuando ya no está. Las migraciones (`prisma migrate
 deploy`) corren solas al levantar el compose.
 
+## Bull Board
+UI de colas en `http://localhost:3006` (servicio propio del compose, pensado
+para uso interno / tras VPN — sin auth). Muestra `heavy` y `dlq` en vivo:
+jobs por estado, payloads, reintentos y errores.
+
 ## Reintentos y Dead Letter Queue
 Cada job se reintenta hasta `JOB_ATTEMPTS` veces con **backoff exponencial +
 full jitter** (`random(0, min(base·2ⁿ⁻¹, max))`), configurable por env:
@@ -136,5 +141,5 @@ src/
 - [x] Dead Letter Queue + alerta
 - [x] Cron y delayed jobs
 - [x] Estados consultables (histórico en Postgres)
-- [ ] Bull Board
+- [x] Bull Board
 - [ ] Progress reporting

@@ -16,6 +16,13 @@ services:
       redis: { condition: service_started }
       db: { condition: service_healthy }
     deploy: { replicas: 2 }   # docker compose up --scale worker=3
+  board:
+    build: .
+    command: node dist/board.js
+    env_file: .env
+    ports: ["3006:3000"]      # UI de colas — interno / tras VPN
+    depends_on:
+      redis: { condition: service_started }
   redis:
     image: redis:7-alpine
     ports: ["6381:6379"]      # 6381 en el host (dev); dentro de compose se usa redis:6379
