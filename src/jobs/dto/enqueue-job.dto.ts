@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsObject, IsOptional, IsString } from "class-validator";
+import { IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Max, Min } from "class-validator";
+import { MAX_PRIORITY, MIN_PRIORITY } from "../../queues/queues.config";
 
 export class EnqueueJobDto {
   @IsString()
@@ -8,6 +9,13 @@ export class EnqueueJobDto {
   @IsOptional()
   @IsObject()
   payload?: Record<string, unknown>;
+
+  // 1 = más urgente (semántica BullMQ). Sin priority ⇒ default de la cola.
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_PRIORITY)
+  @Max(MAX_PRIORITY)
+  priority?: number;
 
   // Misma clave ⇒ mismo jobId en BullMQ ⇒ el job no se encola dos veces.
   @IsOptional()

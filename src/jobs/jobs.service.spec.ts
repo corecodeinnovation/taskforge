@@ -20,8 +20,27 @@ describe("JobsService", () => {
 
     const result = await service.enqueue({ name: "demo", payload: { steps: 3 } });
 
+    // Sin priority en el request no debe ir la clave: un undefined explícito
+    // pisaría el default de la cola en el merge de defaultJobOptions.
     expect(heavyQueue.add).toHaveBeenCalledWith("demo", { steps: 3 }, { jobId: undefined });
     expect(result).toEqual({ jobId: "42", queue: HEAVY_QUEUE, state: "queued" });
+  });
+
+  it("pasa la prioridad por job a BullMQ (1 = más urgente)", async () => {
+    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+
+    await service.enqueue({ name: "demo", priority: 1 });
+
+    expect(heavyQueue.add).toHaveBeenCalledWith("demo", {}, { jobId: undefined, priority: 1 });
+  });
+
+  it("no incluye la clave priority cuando el request no la trae", async () => {
+    heavyQueue.add.mockResolvedValue({ id: "42" } as never);
+
+    await service.enqueue({ name: "demo" });
+
+    const opts = heavyQueue.add.mock.calls[0][2];
+    expect(opts && "priority" in opts).toBe(false);
   });
 
   it("usa la clave idempotente como jobId (mismo id ⇒ no duplica)", async () => {
@@ -44,12 +63,19 @@ describe("JobsService", () => {
       id: "42",
       name: "demo",
       returnvalue: null,
+      opts: { priority: 5 },
       getState: jest.fn().mockResolvedValue("waiting"),
     } as never);
 
     const status = await service.getJob("42");
 
-    expect(status).toEqual({ jobId: "42", name: "demo", state: "queued", result: null });
+    expect(status).toEqual({
+      jobId: "42",
+      name: "demo",
+      state: "queued",
+      priority: 5,
+      result: null,
+    });
   });
 
   it("reporta dlq cuando el job falló y existe su copia en la Dead Letter Queue", async () => {
@@ -57,6 +83,7 @@ describe("JobsService", () => {
       id: "42",
       name: "demo",
       returnvalue: null,
+      opts: {},
       getState: jest.fn().mockResolvedValue("failed"),
     } as never);
     dlqQueue.getJob.mockResolvedValue({ id: "42", name: "demo" } as never);
@@ -72,6 +99,12 @@ describe("JobsService", () => {
 
     const status = await service.getJob("42");
 
-    expect(status).toEqual({ jobId: "42", name: "demo", state: "dlq", result: null });
+    expect(status).toEqual({
+      jobId: "42",
+      name: "demo",
+      state: "dlq",
+      priority: null,
+      result: null,
+    });
   });
 });

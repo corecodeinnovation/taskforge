@@ -40,6 +40,20 @@ curl http://localhost:3005/jobs/demo-1
 `idempotencyKey` es opcional: la misma clave produce el mismo job, por lo que
 reenviar la petición no duplica el trabajo.
 
+## Prioridades
+Por **job**: `priority` en el body (1–10, **1 = más urgente**, semántica nativa
+de BullMQ). Por **cola**: cada cola declara la prioridad default de sus jobs en
+`src/queues/queues.config.ts` (`heavy` → 5); aplica cuando el job no trae la suya.
+
+```bash
+curl -X POST http://localhost:3005/jobs \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "urgente", "priority": 1, "payload": {"steps": 2}}'
+```
+
+Con los workers saturados, los jobs `priority: 1` adelantan a los default (5)
+y a los de baja prioridad (10) aunque hayan llegado después.
+
 ## Reintentos y Dead Letter Queue
 Cada job se reintenta hasta `JOB_ATTEMPTS` veces con **backoff exponencial +
 full jitter** (`random(0, min(base·2ⁿ⁻¹, max))`), configurable por env:
@@ -76,7 +90,7 @@ src/
 ## Features
 - [x] API de encolado (responde job id)
 - [x] Workers escalables
-- [ ] Prioridades por cola/job
+- [x] Prioridades por cola/job
 - [x] Reintentos con backoff + jitter
 - [x] Dead Letter Queue + alerta
 - [ ] Cron y delayed jobs

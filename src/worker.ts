@@ -11,9 +11,11 @@ import { retryConfigFromEnv } from "./queues/retry.config";
 const retryConfig = retryConfigFromEnv();
 const dlqQueue = new Queue(DLQ_QUEUE, { connection: createRedisConnection() });
 
+const concurrency = Number(process.env.WORKER_CONCURRENCY) || 4;
+
 const worker = new Worker(HEAVY_QUEUE, processHeavyJob, {
   connection: createRedisConnection(),
-  concurrency: 4,
+  concurrency,
   settings: {
     backoffStrategy: (attemptsMade) => exponentialBackoffWithJitter(attemptsMade, retryConfig),
   },
