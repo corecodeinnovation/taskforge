@@ -126,6 +126,7 @@ describe("JobsService", () => {
       name: "demo",
       state: "completed",
       priority: 5,
+      progress: 100,
       result: { processed: true },
     });
   });
@@ -177,8 +178,24 @@ describe("JobsService", () => {
       name: "demo",
       state: "queued",
       priority: 5,
+      progress: null,
       result: null,
     });
+  });
+
+  it("expone el progreso del job mientras corre", async () => {
+    heavyQueue.getJob.mockResolvedValue({
+      id: "42",
+      name: "demo",
+      returnvalue: null,
+      progress: 60,
+      opts: { priority: 5 },
+      getState: jest.fn().mockResolvedValue("active"),
+    } as never);
+
+    const status = await service.getJob("42");
+
+    expect(status).toMatchObject({ state: "active", progress: 60 });
   });
 
   it("reporta dlq cuando el job falló y existe su copia en la Dead Letter Queue", async () => {
@@ -207,6 +224,7 @@ describe("JobsService", () => {
       name: "demo",
       state: "dlq",
       priority: null,
+      progress: null,
       result: null,
     });
   });

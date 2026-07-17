@@ -52,12 +52,20 @@ worker.on("failed", (job, err) => {
     .catch((dlqErr) => console.error(`no se pudo mover job ${job.id} a dlq:`, dlqErr.message));
 });
 
-// Graceful shutdown: termina el job en curso antes de morir.
-async function shutdown(): Promise<void> {
+// Graceful shutdown: worker.close() espera a que termine el job en curso
+// (sin tomar nuevos) antes de cerrar colas y Postgres. El guard evita que
+// una segunda señal dispare un cierre en paralelo. Requiere que el
+// stop_grace_period del compose supere la duración del job más largo.
+let shuttingDown = false;
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} recibido: cerrando worker (termina el job en curso)...`);
   await worker.close();
   await dlqQueue.close();
   await prisma.$disconnect();
+  console.log("worker cerrado sin perder jobs");
   process.exit(0);
 }
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

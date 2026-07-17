@@ -2,7 +2,7 @@ import { Job } from "bullmq";
 import { processHeavyJob } from "./heavy.processor";
 
 const jobWith = (data: Record<string, unknown>, attemptsMade = 0): Job =>
-  ({ data, attemptsMade }) as Job;
+  ({ data, attemptsMade, updateProgress: jest.fn() }) as unknown as Job;
 
 describe("processHeavyJob", () => {
   it("procesa la cantidad de pasos del payload", async () => {
@@ -20,6 +20,15 @@ describe("processHeavyJob", () => {
   it("acota los pasos al máximo permitido", async () => {
     expect((await processHeavyJob(jobWith({ steps: 500 }))).steps).toBe(20);
   }, 10000);
+
+  it("reporta el progreso por paso hasta llegar a 100", async () => {
+    const job = jobWith({ steps: 4 });
+
+    await processHeavyJob(job);
+
+    const reported = (job.updateProgress as jest.Mock).mock.calls.map(([p]) => p);
+    expect(reported).toEqual([25, 50, 75, 100]);
+  });
 
   it("falla siempre con payload.fail (demo de reintentos hasta DLQ)", async () => {
     await expect(processHeavyJob(jobWith({ fail: true }))).rejects.toThrow("fallo simulado");
