@@ -5,6 +5,7 @@ services:
     command: sh -c "npx prisma migrate deploy && node dist/main.js"
     env_file: .env
     ports: ["3005:3000"]
+    networks: [default, cci-net]   # cci-net: resuelve cci-auth-service (JWKS)
     depends_on:
       redis: { condition: service_started }
       db: { condition: service_healthy }
@@ -39,3 +40,6 @@ services:
       timeout: 3s
       retries: 15
 volumes: { tfdb: {} }
+networks:
+  default: {}
+  cci-net: { external: true }   # docker network create cci-net (compartida del portfolio)

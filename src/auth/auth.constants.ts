@@ -1,0 +1,2 @@
+export const AUTH_CONFIG = "AUTH_CONFIG";
+export const TOKEN_VERIFIER = "TOKEN_VERIFIER";
