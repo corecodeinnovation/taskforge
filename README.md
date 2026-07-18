@@ -95,6 +95,29 @@ curl 'http://localhost:3005/jobs?state=dlq&limit=10'
 histórico de Postgres cuando ya no está. Las migraciones (`prisma migrate
 deploy`) corren solas al levantar el compose.
 
+## Autenticación
+Todos los endpoints exigen un **JWT Bearer** emitido por el auth-service del
+ecosistema (flujo `client_credentials` para servicios), validado **offline**
+contra su JWKS (RS256) — verificar no llama al auth-service por request.
+Autorización por scopes OAuth2:
+
+| Scope | Endpoints |
+|---|---|
+| `taskforge:enqueue` | `POST /jobs` |
+| `taskforge:read` | `GET /jobs`, `GET /jobs/:id`, `GET /schedules` |
+| `taskforge:schedules` | `PUT/DELETE /schedules/:id` |
+
+Config por env: `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_AUDIENCE`. Sin auth-service
+a mano (dev standalone): `AUTH_DISABLED=true` explícito — sin configuración la
+API no arranca (fail-closed). El Bull Board no lleva auth: es interno/VPN.
+
+```bash
+TOKEN=$(curl -s -X POST http://auth-host/oauth/token \
+  -d grant_type=client_credentials -d client_id=... -d client_secret=... \
+  | jq -r .access_token)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3005/jobs
+```
+
 ## Progress y graceful shutdown
 Los jobs largos reportan progreso por paso (0–100), visible en vivo:
 
@@ -156,3 +179,4 @@ src/
 - [x] Estados consultables (histórico en Postgres)
 - [x] Bull Board
 - [x] Progress reporting + graceful shutdown
+- [x] Auth JWT (JWKS + scopes, vía auth-service del ecosistema)
