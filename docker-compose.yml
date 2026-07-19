@@ -13,6 +13,7 @@ services:
     build: .
     command: sh -c "npx prisma migrate deploy && node dist/worker.js"
     env_file: .env
+    networks: [default, cci-net]   # cci-net: alcanza a ops-notify-bot (alertas DLQ)
     depends_on:
       redis: { condition: service_started }
       db: { condition: service_healthy }

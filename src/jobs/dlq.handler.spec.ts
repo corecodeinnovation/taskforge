@@ -17,6 +17,7 @@ describe("moveToDlqIfExhausted", () => {
   beforeEach(() => {
     dlqQueue = { add: jest.fn().mockResolvedValue({}) };
     delete process.env.OPS_NOTIFY_WEBHOOK_URL;
+    delete process.env.OPS_NOTIFY_WEBHOOK_SECRET;
   });
 
   it("no mueve el job si aún quedan reintentos", async () => {
@@ -43,19 +44,30 @@ describe("moveToDlqIfExhausted", () => {
     );
   });
 
-  it("alerta a ops-notify-bot cuando el webhook está configurado", async () => {
-    process.env.OPS_NOTIFY_WEBHOOK_URL = "http://ops-notify-bot/webhook";
+  it("alerta a ops-notify-bot con el contrato del bot (type + secret)", async () => {
+    process.env.OPS_NOTIFY_WEBHOOK_URL = "http://ops-notify-bot:3001/webhook";
+    process.env.OPS_NOTIFY_WEBHOOK_SECRET = "s3cret";
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
     global.fetch = fetchMock as unknown as typeof fetch;
 
     await moveToDlqIfExhausted(dlqQueue as unknown as Queue, makeJob(3, 3), err);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://ops-notify-bot/webhook",
-      expect.objectContaining({ method: "POST" }),
+      "http://ops-notify-bot:3001/webhook",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "x-webhook-secret": "s3cret" }),
+      }),
     );
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body).toMatchObject({ event: "job.dlq", jobId: "42", failedReason: "boom" });
+    expect(body).toMatchObject({
+      type: "job_dlq",
+      service: "taskforge",
+      queue: "heavy",
+      jobId: "42",
+      failedReason: "boom",
+      attemptsMade: 3,
+    });
   });
 
   it("una alerta caída no impide mover el job a la DLQ", async () => {
