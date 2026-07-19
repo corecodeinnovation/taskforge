@@ -24,6 +24,16 @@ export async function moveToDlqIfExhausted(
   };
   // jobId = id original ⇒ mover el mismo job dos veces no duplica la entrada.
   await dlqQueue.add(job.name, entry, { jobId: String(job.id) });
-  await notifyOps({ event: "job.dlq", ...entry });
+  // Evento con el shape del schema de ops-notify-bot (tipo job_dlq).
+  await notifyOps({
+    type: "job_dlq",
+    service: "taskforge",
+    queue: HEAVY_QUEUE,
+    jobId: entry.jobId,
+    name: entry.name,
+    failedReason: entry.failedReason,
+    attemptsMade: entry.attemptsMade,
+    failedAt: entry.failedAt,
+  });
   return true;
 }
